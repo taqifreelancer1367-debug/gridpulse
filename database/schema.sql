@@ -1,28 +1,149 @@
-CREATE DATABASE IF NOT EXISTS gridpulse_db;
+-- CREATE DATABASE IF NOT EXISTS gridpulse_db;
 USE gridpulse_db;
-CREATE TABLE Roles (
-    role_id INT AUTO_INCREMENT PRIMARY KEY,
-    role_name VARCHAR(50) NOT NULL UNIQUE,
-    permissions_scope TEXT NOT NULL
-);
+-- CREATE TABLE Roles (
+--     role_id INT AUTO_INCREMENT PRIMARY KEY,
+--     role_name VARCHAR(50) NOT NULL UNIQUE,
+--     permissions_scope TEXT NOT NULL
+-- );
 
-CREATE TABLE Users (
-    user_id INT AUTO_INCREMENT PRIMARY KEY,
-    role_id INT NOT NULL,
-    full_name VARCHAR(100) NOT NULL,
-    email VARCHAR(120) NOT NULL UNIQUE,
-    phone VARCHAR(25) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES Roles(role_id)
-);
-INSERT INTO Roles (role_name, permissions_scope) VALUES
-('Admin', 'Manage stations, dynamic tariffs, technicians, revenue analytics, and audit logs'),
-('Technician', 'Monitor assigned chargers, resolve maintenance tickets, and manage local load'),
-('Driver', 'Manage vehicles, top up wallet, book charging slots, start/stop sessions, view invoices');
+-- CREATE TABLE Users (
+--     user_id INT AUTO_INCREMENT PRIMARY KEY,
+--     role_id INT NOT NULL,
+--     full_name VARCHAR(100) NOT NULL,
+--     email VARCHAR(120) NOT NULL UNIQUE,
+--     phone VARCHAR(25) NOT NULL UNIQUE,
+--     password_hash VARCHAR(255) NOT NULL,
+--     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+--     CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES Roles(role_id)
+-- );
+-- INSERT INTO Roles (role_name, permissions_scope) VALUES
+-- ('Admin', 'Manage stations, dynamic tariffs, technicians, revenue analytics, and audit logs'),
+-- ('Technician', 'Monitor assigned chargers, resolve maintenance tickets, and manage local load'),
+-- ('Driver', 'Manage vehicles, top up wallet, book charging slots, start/stop sessions, view invoices');
 
-INSERT INTO Users (role_id, full_name, email, phone, password_hash) VALUES
-(1, 'M. Taqi Saud', 'taqi.admin@gridpulse.pk', '03000000001', 'hashed_pass_1'),
-(3, 'Rana Muhammad Mohid Kamran', 'mohid.driver@gridpulse.pk', '03000000002', 'hashed_pass_2');
-SELECT * FROM Roles;
-SELECT * FROM Users;
+-- INSERT INTO Users (role_id, full_name, email, phone, password_hash) VALUES
+-- (1, 'M. Taqi Saud', 'taqi.admin@gridpulse.pk', '03000000001', 'hashed_pass_1'),
+-- (3, 'Rana Muhammad Mohid Kamran', 'mohid.driver@gridpulse.pk', '03000000002', 'hashed_pass_2');
+-- SELECT * FROM Roles;
+-- SELECT * FROM Users;
+-- CREATE TABLE Wallets (
+--     wallet_id INT AUTO_INCREMENT PRIMARY KEY,
+--     user_id INT NOT NULL UNIQUE,
+--     balance DECIMAL(10,2) NOT NULL DEFAULT 0.00 CHECK (balance >= 0),
+--     currency VARCHAR(10) NOT NULL DEFAULT 'PKR',
+--     last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+--     CONSTRAINT fk_wallets_user FOREIGN KEY (user_id) REFERENCES Users(user_id)
+-- );
+
+-- CREATE TABLE Vehicles (
+--     vehicle_id INT AUTO_INCREMENT PRIMARY KEY,
+--     user_id INT NOT NULL,
+--     plate_number VARCHAR(25) NOT NULL UNIQUE,
+--     make_model VARCHAR(80) NOT NULL,
+--     battery_capacity_kwh DECIMAL(6,2) NOT NULL CHECK (battery_capacity_kwh > 0),
+--     connector_type ENUM('Type 2', 'CCS2', 'CHAdeMO', 'GB/T') NOT NULL,
+--     CONSTRAINT fk_vehicles_user FOREIGN KEY (user_id) REFERENCES Users(user_id)
+-- );
+
+-- CREATE TABLE Charging_Stations (
+--     station_id INT AUTO_INCREMENT PRIMARY KEY,
+--     operator_id INT NOT NULL,
+--     station_name VARCHAR(100) NOT NULL,
+--     city VARCHAR(50) NOT NULL,
+--     address VARCHAR(255) NOT NULL,
+--     latitude DECIMAL(10,7) NOT NULL,
+--     longitude DECIMAL(10,7) NOT NULL,
+--     max_grid_capacity_kw DECIMAL(8,2) NOT NULL CHECK (max_grid_capacity_kw > 0),
+--     CONSTRAINT fk_stations_operator FOREIGN KEY (operator_id) REFERENCES Users(user_id)
+-- );
+
+-- CREATE TABLE Chargers (
+--     charger_id INT AUTO_INCREMENT PRIMARY KEY,
+--     station_id INT NOT NULL,
+--     serial_number VARCHAR(60) NOT NULL UNIQUE,
+--     power_rating_kw DECIMAL(6,2) NOT NULL CHECK (power_rating_kw > 0),
+--     connector_type ENUM('Type 2', 'CCS2', 'CHAdeMO', 'GB/T') NOT NULL,
+--     status ENUM('Available', 'Occupied', 'Reserved', 'Faulted') NOT NULL DEFAULT 'Available',
+--     CONSTRAINT fk_chargers_station FOREIGN KEY (station_id) REFERENCES Charging_Stations(station_id)
+-- );
+
+-- CREATE TABLE Tariff_Plans (
+--     tariff_id INT AUTO_INCREMENT PRIMARY KEY,
+--     station_id INT NOT NULL,
+--     plan_name VARCHAR(80) NOT NULL,
+--     rate_per_kwh DECIMAL(8,2) NOT NULL CHECK (rate_per_kwh > 0),
+--     peak_multiplier DECIMAL(4,2) NOT NULL DEFAULT 1.25 CHECK (peak_multiplier >= 1.00),
+--     effective_from DATETIME NOT NULL,
+--     effective_to DATETIME NOT NULL,
+--     CONSTRAINT fk_tariffs_station FOREIGN KEY (station_id) REFERENCES Charging_Stations(station_id)
+-- );
+-- CREATE TABLE Reservations (
+--     reservation_id INT AUTO_INCREMENT PRIMARY KEY,
+--     user_id INT NOT NULL,
+--     vehicle_id INT NOT NULL,
+--     charger_id INT NOT NULL,
+--     slot_start DATETIME NOT NULL,
+--     slot_end DATETIME NOT NULL,
+--     status ENUM('Confirmed', 'Active', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Confirmed',
+--     CONSTRAINT fk_res_user FOREIGN KEY (user_id) REFERENCES Users(user_id),
+--     CONSTRAINT fk_res_vehicle FOREIGN KEY (vehicle_id) REFERENCES Vehicles(vehicle_id),
+--     CONSTRAINT fk_res_charger FOREIGN KEY (charger_id) REFERENCES Chargers(charger_id),
+--     CONSTRAINT chk_res_window CHECK (slot_end > slot_start)
+-- );
+
+-- CREATE TABLE Charging_Sessions (
+--     session_id INT AUTO_INCREMENT PRIMARY KEY,
+--     reservation_id INT NULL UNIQUE,
+--     charger_id INT NOT NULL,
+--     vehicle_id INT NOT NULL,
+--     start_time DATETIME NOT NULL,
+--     end_time DATETIME NULL,
+--     start_soc DECIMAL(5,2) NOT NULL CHECK (start_soc BETWEEN 0 AND 100),
+--     end_soc DECIMAL(5,2) NULL CHECK (end_soc BETWEEN 0 AND 100),
+--     energy_consumed_kwh DECIMAL(8,3) NOT NULL DEFAULT 0.000 CHECK (energy_consumed_kwh >= 0),
+--     CONSTRAINT fk_sess_res FOREIGN KEY (reservation_id) REFERENCES Reservations(reservation_id),
+--     CONSTRAINT fk_sess_charger FOREIGN KEY (charger_id) REFERENCES Chargers(charger_id),
+--     CONSTRAINT fk_sess_vehicle FOREIGN KEY (vehicle_id) REFERENCES Vehicles(vehicle_id)
+-- );
+
+-- CREATE TABLE Maintenance_Tickets (
+--     ticket_id INT AUTO_INCREMENT PRIMARY KEY,
+--     charger_id INT NOT NULL,
+--     reported_by INT NOT NULL,
+--     assigned_to INT NOT NULL,
+--     severity ENUM('Low', 'Medium', 'High', 'Critical') NOT NULL,
+--     issue_description TEXT NOT NULL,
+--     status ENUM('Open', 'InProgress', 'Resolved') NOT NULL DEFAULT 'Open',
+--     resolved_at DATETIME NULL,
+--     CONSTRAINT fk_tkt_charger FOREIGN KEY (charger_id) REFERENCES Chargers(charger_id),
+--     CONSTRAINT fk_tkt_reporter FOREIGN KEY (reported_by) REFERENCES Users(user_id),
+--     CONSTRAINT fk_tkt_assignee FOREIGN KEY (assigned_to) REFERENCES Users(user_id)
+-- );
+-- INSERT INTO Wallets (user_id, balance, currency) VALUES
+-- (1, 0.00, 'PKR'),
+-- (2, 2500.00, 'PKR');
+
+-- INSERT INTO Vehicles (user_id, plate_number, make_model, battery_capacity_kwh, connector_type) VALUES
+-- (2, 'LEC-2041', 'MG4 EV', 51.00, 'CCS2');
+
+-- INSERT INTO Charging_Stations (operator_id, station_name, city, address, latitude, longitude, max_grid_capacity_kw) VALUES
+-- (1, 'Gulberg Fast Hub', 'Lahore', 'Main Boulevard, Gulberg III, Lahore', 31.5112000, 74.3511000, 250.00);
+
+-- INSERT INTO Chargers (station_id, serial_number, power_rating_kw, connector_type, status) VALUES
+-- (1, 'GP-CHG-001', 60.00, 'CCS2', 'Available'),
+-- (1, 'GP-CHG-002', 22.00, 'Type 2', 'Available');
+
+-- INSERT INTO Tariff_Plans (station_id, plan_name, rate_per_kwh, peak_multiplier, effective_from, effective_to) VALUES
+-- (1, 'Standard 2026 Tariff', 65.00, 1.25, '2026-01-01 00:00:00', '2026-12-31 23:59:59');
+
+-- INSERT INTO Reservations (user_id, vehicle_id, charger_id, slot_start, slot_end, status) VALUES
+-- (2, 1, 1, '2026-11-30 10:00:00', '2026-11-30 11:00:00', 'Confirmed');
+-- SELECT u.full_name, w.balance, v.plate_number, r.slot_start, c.serial_number
+-- FROM Reservations r
+-- JOIN Users u ON r.user_id = u.user_id
+-- JOIN Wallets w ON u.user_id = w.user_id
+-- JOIN Vehicles v ON r.vehicle_id = v.vehicle_id
+-- JOIN Chargers c ON r.charger_id = c.charger_id;
+-- SELECT * FROM users;
+-- SELECT * FROM vehicles;
+-- SELECT * FROM chargers;
