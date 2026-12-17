@@ -1,61 +1,144 @@
 import { useState, useEffect } from 'react';
 import './App.css';
+import HomePage from './pages/HomePage';
+import BookingPage from './pages/BookingPage';
+import SessionsPage from './pages/SessionsPage';
+import BillingPage from './pages/BillingPage';
+
+const API_BASE = 'http://localhost:5000/api';
 
 function App() {
+  const [activePage, setActivePage] = useState('home'); // 'home' | 'booking' | 'sessions' | 'billing'
+
   const [stations, setStations] = useState([]);
   const [city, setCity] = useState('');
   const [error, setError] = useState('');
 
-  const [userid, setUserid] = useState('2');
-  const [vehicle, setVehicle] = useState('1');
-  const [chargerid, setChargerid] = useState('1');
-  const [slotstart, setSlotstart] = useState('');
-  const [endslot, setEndslot] = useState('');
-  const [statusmessage, SetStatusmessage] = useState('');
-
-  async function handelbooking(e) {
-    e.preventDefault();
-    SetStatusmessage('');
-
+  const [currentUser, setCurrentUser] = useState(() => {
     try {
-      const url = 'http://localhost:5000/api/reservations';
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          user_id: Number(userid),
-          charger_id: Number(chargerid),
-          vehicle_id: Number(vehicle),
-          slot_start: slotstart,
-          slot_end: endslot,
-        }),
-      });
+      const saved = localStorage.getItem('gridpulse_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
 
-      const data = await res.json();
+  const [statusmessage, SetStatusmessage] = useState('');
+  const [sessions, setSessions] = useState([]);
+  const [charger, setCharger] = useState([]);
+  const [reservation, setReservation] = useState([]);
 
-      if (res.status === 201) {
-        SetStatusmessage('reservation confirmed 201');
-      } else {
-        SetStatusmessage(data.message || `Status ${res.status}`);
+  const [wallet, setWallet] = useState(null);
+  const [transactions, setTransactions] = useState([]);
+  const [invoices, setInvoices] = useState([]);
+
+  function handleAuthSuccess(user, message) {
+    setCurrentUser(user);
+    localStorage.setItem('gridpulse_user', JSON.stringify(user));
+    setWallet({
+      wallet_id: user.wallet_id,
+      user_id: user.user_id,
+      balance: user.balance ?? '0.00',
+      currency: user.currency ?? 'PKR',
+    });
+    SetStatusmessage(message || `Welcome, ${user.full_name}`);
+  }
+
+  function handleSignOut() {
+    setCurrentUser(null);
+    setWallet(null);
+    setTransactions([]);
+    setInvoices([]);
+    localStorage.removeItem('gridpulse_user');
+    SetStatusmessage('Signed out');
+    setActivePage('home');
+  }
+
+  async function loadBillingData(uid = currentUser?.user_id) {
+    if (!uid) {
+      setWallet(null);
+      setTransactions([]);
+      setInvoices([]);
+      return;
+    }
+    try {
+      const [wRes, tRes, iRes] = await Promise.all([
+        fetch(`${API_BASE}/wallets/${uid}`),
+        fetch(`${API_BASE}/wallets/${uid}/transactions`),
+        fetch(`${API_BASE}/wallets/${uid}/invoices`),
+      ]);
+
+      if (wRes.ok) {
+        const wData = await wRes.json();
+        setWallet(wData);
+        setCurrentUser((prev) => {
+          if (!prev || String(prev.user_id) !== String(uid)) return prev;
+          const updated = { ...prev, balance: wData.balance, currency: wData.currency };
+          localStorage.setItem('gridpulse_user', JSON.stringify(updated));
+          return updated;
+        });
+      }
+      if (tRes.ok) {
+        const tData = await tRes.json();
+        setTransactions(Array.isArray(tData) ? tData : []);
+      }
+      if (iRes.ok) {
+        const iData = await iRes.json();
+        setInvoices(Array.isArray(iData) ? iData : []);
       }
     } catch (err) {
-      SetStatusmessage(err.message);
+      console.error('cannot load billing data', err);
     }
+  }
+
+  async function loadSessions() {
+    try {
+      const res = await fetch(`${API_BASE}/sessions`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setSessions(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('cannot load sessions', err);
+    }
+  }
+
+  async function loadcharger() {
+    try {
+      const res = await fetch(`${API_BASE}/chargers`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setCharger(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('cannot load charger', err);
+    }
+  }
+
+  async function loadreservations() {
+    try {
+      const res = await fetch(`${API_BASE}/reservations`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setReservation(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('cannot load reservations', err);
+    }
+  }
+
+  async function refreshAllOperations() {
+    await Promise.all([
+      loadreservations(),
+      loadSessions(),
+      loadcharger(),
+      loadBillingData(currentUser?.user_id),
+    ]);
   }
 
   useEffect(() => {
     async function loadStations() {
       try {
-        let url = 'http://localhost:5000/api/stations';
-        if (city) {
-          url = `http://localhost:5000/api/stations?city=${city}`;
-        }
+        const url = city ? `${API_BASE}/stations?city=${city}` : `${API_BASE}/stations`;
         const res = await fetch(url);
-        if (!res.ok) {
-          throw new Error('Failed to fetch stations');
-        }
+        if (!res.ok) throw new Error('Failed to fetch stations');
         const data = await res.json();
         setStations(data);
         setError('');
@@ -63,83 +146,104 @@ function App() {
         setError(err.message);
       }
     }
-
     loadStations();
   }, [city]);
 
+  useEffect(() => {
+    loadreservations();
+    loadcharger();
+    loadSessions();
+  }, []);
+
+  useEffect(() => {
+    loadBillingData(currentUser?.user_id);
+  }, [currentUser?.user_id]);
+
   return (
     <>
-      <div>
-        <h1>GridPulse Stations</h1>
+      <header style={{ marginBottom: '16px', borderBottom: '1px solid #444', paddingBottom: '10px' }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+          <button type="button" onClick={() => setActivePage('home')}>
+            1. Home {activePage === 'home' ? '●' : ''}
+          </button>
+          <button type="button" onClick={() => setActivePage('booking')}>
+            2. Booking {activePage === 'booking' ? '●' : ''}
+          </button>
+          <button type="button" onClick={() => setActivePage('sessions')}>
+            3. Sessions {activePage === 'sessions' ? '●' : ''}
+          </button>
+          <button type="button" onClick={() => setActivePage('billing')}>
+            4. Wallet & Invoices {activePage === 'billing' ? '●' : ''}
+          </button>
+        </div>
 
-        <select value={city} onChange={(e) => setCity(e.target.value)}>
-          <option value="">All Cities</option>
-          <option value="Lahore">Lahore</option>
-          <option value="Islamabad">Islamabad</option>
-          <option value="Karachi">Karachi</option>
-        </select>
-
-        {error && <p>{error}</p>}
-
-        <ul>
-          {stations.map((station, index) => (
-            <li key={`${station.station_id}-${station.charger_id ?? index}`}>
-              {station.station_name} - {station.city}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <form onSubmit={handelbooking}>
-        <div>
-          <label>User ID: </label>
-          <input
-            type="number"
-            value={userid}
-            onChange={(e) => setUserid(e.target.value)}
-            required
-          />
-        </div>
-        <div>
-          <label>Charger ID: </label>
-          <input
-            type="number"
-            value={chargerid}
-            onChange={(e) => setChargerid(e.target.value)}
-            required
-          />
-        </div>
-        <div>
-          <label>Vehicle ID: </label>
-          <input
-            type="number"
-            value={vehicle}
-            onChange={(e) => setVehicle(e.target.value)}
-            required
-          />
-        </div>
-        <div>
-          <label>Slot Start: </label>
-          <input
-            type="datetime-local"
-            value={slotstart}
-            onChange={(e) => setSlotstart(e.target.value)}
-            required
-          />
-        </div>
-        <div>
-          <label>Slot End: </label>
-          <input
-            type="datetime-local"
-            value={endslot}
-            onChange={(e) => setEndslot(e.target.value)}
-            required
-          />
-        </div>
-        <button type="submit">Book Slot</button>
-      </form>
+        {currentUser ? (
+          <div>
+            Signed in as <strong>{currentUser.full_name}</strong> ({currentUser.role_name} | ID #
+            {currentUser.user_id}) | Wallet:{' '}
+            <strong>
+              {wallet ? `${wallet.balance} ${wallet.currency || 'PKR'}` : '0.00 PKR'}
+            </strong>{' '}
+            <button type="button" onClick={handleSignOut}>
+              Sign Out
+            </button>
+          </div>
+        ) : (
+          <div>Guest Mode — Sign in on the Home page to unlock Booking, Sessions, and Wallet.</div>
+        )}
+      </header>
 
       {statusmessage && <p>{statusmessage}</p>}
+
+      {activePage === 'home' && (
+        <HomePage
+          currentUser={currentUser}
+          stations={stations}
+          city={city}
+          setCity={setCity}
+          error={error}
+          chargers={charger}
+          onAuthSuccess={handleAuthSuccess}
+          onNavigate={setActivePage}
+          setStatusMessage={SetStatusmessage}
+        />
+      )}
+
+      {activePage === 'booking' && (
+        <BookingPage
+          currentUser={currentUser}
+          chargers={charger}
+          onBookingSuccess={async () => {
+            await Promise.all([loadreservations(), loadcharger()]);
+            setActivePage('sessions');
+          }}
+          onNavigateHome={() => setActivePage('home')}
+          setStatusMessage={SetStatusmessage}
+        />
+      )}
+
+      {activePage === 'sessions' && (
+        <SessionsPage
+          currentUser={currentUser}
+          reservations={reservation}
+          sessions={sessions}
+          onRefreshAll={refreshAllOperations}
+          onNavigateHome={() => setActivePage('home')}
+          setStatusMessage={SetStatusmessage}
+        />
+      )}
+
+      {activePage === 'billing' && (
+        <BillingPage
+          currentUser={currentUser}
+          wallet={wallet}
+          transactions={transactions}
+          invoices={invoices}
+          onBillingUpdated={loadBillingData}
+          onNavigateHome={() => setActivePage('home')}
+          setStatusMessage={SetStatusmessage}
+        />
+      )}
     </>
   );
 }
